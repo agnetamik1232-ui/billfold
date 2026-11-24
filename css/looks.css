@@ -1,0 +1,49 @@
+/* Billfold — four leather wallets, each with a dark version. Kraft envelopes in every look; brass or gunmetal hardware. No pink, no gingham, no italics. */
+:root, [data-look="black"] {
+  --page:#F1EEE8; --card:#FBFAF7; --ink:#1B1A18; --plum:#1B1A18; --rose:#8A6A2C; --body:#4B473F; --mute:#6A645A; --rule:#DCD6CB; --hair:#E6E1D7; --petal:#E4D8C2;
+  --leather:#1F1E1C; --sheen:rgba(255,255,255,.07); --coverink:#EADFC8; --stitch:rgba(234,223,200,.38); --gold:#B08D4A; --goldl:#E2CC98; --goldd:#74551F; --m1:#EFD9A6; --m2:#B68C45; --m3:#74551F;
+  --note:#F7F3EA; --k2:#C7B28A; --envbg:#E7D8BC; --envrule:#D2BF9C; --liningbg:#DCC9A6; --lining:rgba(27,26,24,.2); --lblbg:#FAF6EE; --kind:#6E531F; --zero:#9A8F7C;
+  --done:#DDD0B6; --btntext:#F4EEE2; --holebg:#D6CFC2; --good:#3F6B47; --sh:27,26,24;
+}
+[data-look="tan"] {
+  --page:#F6F1E8; --card:#FFFDF9; --ink:#2A1D12; --plum:#5A3A1E; --rose:#8E5A2A; --body:#584A3C; --mute:#6F6252; --rule:#E2D8C9; --hair:#ECE4D7; --petal:#EADBC3;
+  --leather:#9A6638; --sheen:rgba(255,236,210,.2); --coverink:#FCF3E4; --stitch:rgba(252,243,228,.55); --gold:#B08D4A; --goldl:#E2CC98; --goldd:#74551F; --m1:#EFD9A6; --m2:#B68C45; --m3:#74551F;
+  --note:#FBF5EA; --k2:#D2B68E; --envbg:#EBDCC1; --envrule:#D6C3A2; --liningbg:#E0CDAB; --lining:rgba(90,58,30,.2); --lblbg:#FFFAF1; --kind:#7A4C22; --zero:#A7957D;
+  --done:#E6D6BB; --btntext:#FFF8EE; --holebg:#E2D7C6; --good:#3F6B47; --sh:58,38,20;
+}
+[data-look="navy"] {
+  --page:#F2F2EE; --card:#FCFCFA; --ink:#161C2B; --plum:#1F2B47; --rose:#33507F; --body:#454B5A; --mute:#636876; --rule:#DADCD8; --hair:#E5E6E2; --petal:#E3DBCB;
+  --leather:#1F2A44; --sheen:rgba(210,225,255,.09); --coverink:#E4E8F1; --stitch:rgba(228,232,241,.38); --gold:#9AA1AE; --goldl:#D3D7DE; --goldd:#5C6371; --m1:#F1F3F6; --m2:#AEB4BF; --m3:#666D7A;
+  --note:#F6F6F2; --k2:#B8C2D6; --envbg:#E6D8BE; --envrule:#D1C09F; --liningbg:#DBC9A8; --lining:rgba(31,43,71,.2); --lblbg:#FBF8F1; --kind:#2D4570; --zero:#9A9A93;
+  --done:#DCD6C6; --btntext:#F4F6FA; --holebg:#D8D9D4; --good:#3F6B47; --sh:22,28,43;
+}
+[data-look="forest"] {
+  --page:#F2F1EA; --card:#FCFBF6; --ink:#18201A; --plum:#24352A; --rose:#41623F; --body:#474D43; --mute:#646A5E; --rule:#DBDACE; --hair:#E6E5DA; --petal:#E3D9C3;
+  --leather:#26362B; --sheen:rgba(220,255,220,.07); --coverink:#E6E6D2; --stitch:rgba(230,230,210,.38); --gold:#B08D4A; --goldl:#E2CC98; --goldd:#74551F; --m1:#EFD9A6; --m2:#B68C45; --m3:#74551F;
+  --note:#F7F5EC; --k2:#B9C4A6; --envbg:#E7D9BD; --envrule:#D2C09E; --liningbg:#DCCAA7; --lining:rgba(36,53,42,.2); --lblbg:#FBF7EE; --kind:#3A5A38; --zero:#9A9884;
+  --done:#DCD4BE; --btntext:#F3F4EC; --holebg:#D8D7CA; --good:#3F6B47; --sh:24,32,26;
+}
+[data-dark][data-look="black"], [data-dark]:not([data-look]) {
+  --page:#121211; --card:#1B1A18; --ink:#ECE6DA; --plum:#E7D2A4; --rose:#D2B06A; --body:#C2BBAD; --mute:#999284; --rule:#2D2B28; --hair:#252421; --petal:#2C2721;
+  --leather:#232220; --sheen:rgba(255,255,255,.06); --coverink:#E3D0A6; --stitch:rgba(227,208,166,.3); --gold:#C9A55E; --goldl:#6E5A33; --goldd:#E2C887;
+  --note:#201E1B; --k2:#C9B48E; --envbg:#3A3127; --envrule:#4A3F31; --liningbg:#30281F; --lining:rgba(210,176,106,.2); --lblbg:#1A1815; --kind:#D2B06A; --zero:#7A7163;
+  --done:#3B3122; --btntext:#121211; --holebg:#080807; --good:#8FC4A0; --sh:0,0,0;
+}
+[data-dark][data-look="tan"] {
+  --page:#17130F; --card:#211B15; --ink:#F1E8DB; --plum:#E8BE8A; --rose:#E0AC6F; --body:#CBBDAA; --mute:#A39582; --rule:#352C23; --hair:#2B241D; --petal:#33291F;
+  --leather:#5A3B21; --sheen:rgba(255,230,200,.1); --coverink:#F5E3C8; --stitch:rgba(245,227,200,.35); --gold:#C9A55E; --goldl:#6E5A33; --goldd:#E2C887;
+  --note:#251E17; --k2:#D2B68E; --envbg:#3D3226; --envrule:#4D3F30; --liningbg:#32281E; --lining:rgba(224,172,111,.2); --lblbg:#1C1712; --kind:#E0AC6F; --zero:#7D6F5E;
+  --done:#43321F; --btntext:#17130F; --holebg:#0A0806; --good:#8FC4A0; --sh:0,0,0;
+}
+[data-dark][data-look="navy"] {
+  --page:#11141B; --card:#191D27; --ink:#E7EAF1; --plum:#B8C7E6; --rose:#9FB6E0; --body:#BEC3CF; --mute:#959AA7; --rule:#2A2F3C; --hair:#232733; --petal:#2A2822;
+  --leather:#1C2640; --sheen:rgba(200,215,255,.08); --coverink:#D6DEF0; --stitch:rgba(214,222,240,.3); --gold:#B9C0CC; --goldl:#5D6472; --goldd:#D7DCE4;
+  --note:#1D212C; --k2:#B8C2D6; --envbg:#383126; --envrule:#483F31; --liningbg:#2E281F; --lining:rgba(159,182,224,.2); --lblbg:#161921; --kind:#9FB6E0; --zero:#6E7180;
+  --done:#26314B; --btntext:#11141B; --holebg:#07080B; --good:#8FC4A0; --sh:0,0,0;
+}
+[data-dark][data-look="forest"] {
+  --page:#111511; --card:#191E19; --ink:#E8ECE2; --plum:#BFD3B0; --rose:#A9C795; --body:#C0C6B7; --mute:#979E8E; --rule:#2A3029; --hair:#232822; --petal:#2A2820;
+  --leather:#1F2D23; --sheen:rgba(210,255,210,.06); --coverink:#DCE5CD; --stitch:rgba(220,229,205,.3); --gold:#C9A55E; --goldl:#6E5A33; --goldd:#E2C887;
+  --note:#1C211B; --k2:#B9C4A6; --envbg:#383126; --envrule:#483F31; --liningbg:#2E281F; --lining:rgba(169,199,149,.2); --lblbg:#161A15; --kind:#A9C795; --zero:#707767;
+  --done:#2C3A27; --btntext:#111511; --holebg:#070807; --good:#9FCC98; --sh:0,0,0;
+}
