@@ -1,5 +1,5 @@
 // Billfold — keeps the app working offline, and quietly picks up updates in the background.
-const VERSION = "billfold-1.0.0";
+const VERSION = "billfold-1.0.1";
 const FONTS = "billfold-fonts";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/looks.css", "css/app.css",

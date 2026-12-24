@@ -230,7 +230,8 @@ function settings() {
     <div class="row-btns"><button type="button" class="btn soft small" data-act="env-new">${ic("plus")}New envelope</button></div></section>
   <section><h2>Your data</h2><p class="small muted" style="margin-bottom:.8rem">${S().meta.lastBackup ? `Last backup ${esc(fd(S().meta.lastBackup.slice(0, 10)))}.` : "No backup yet. Make one now and then, and keep it in Files, Drive or email."}</p>
     <div class="row-btns"><button type="button" class="btn small" data-act="backup">Back up</button><button type="button" class="btn ghost small" data-act="restore">Restore from a backup</button><button type="button" class="btn ghost small" data-act="move-phone">${ic("phone")}Move to another device</button><button type="button" class="btn ghost small" data-act="export-csv">Export (CSV)</button><button type="button" class="btn ghost small" data-act="install-help">Put it on my home screen</button></div></section>
-  <section><h2>About</h2><p class="small muted">Billfold ${APP_VERSION} by Dear Agneta. Questions or ideas? Message the shop on Etsy. <a href="${ETSY_URL}" target="_blank" rel="noopener">Visit the shop</a></p>
+  <section><h2>About</h2><p class="small muted">Billfold ${APP_VERSION} by Dear Agneta. Questions or ideas? Message the shop on Etsy.</p>
+    <p class="small" style="margin-top:.6rem"><b>More from Dear Agneta &#9825;</b> Planners, trackers and apps in the same calm style. <a href="https://dearagneta.etsy.com" target="_blank" rel="noopener">See the shop</a></p>
     <div class="row-btns"><button type="button" class="btn text small" data-act="wipe">Delete everything on this device</button></div></section>
   </div>`;
 }
