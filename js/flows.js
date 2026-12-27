@@ -13,9 +13,10 @@ const val = (f, n) => f.elements[n]?.value ?? "";
 const envById = id => S().envelopes.find(e => e.id === id);
 const fundById = id => S().funds.find(f => f.id === id);
 const thing = id => envById(id) || fundById(id);
+const nameOf = id => thing(id)?.name || "a deleted envelope";
 const addTx = (s, t) => { const x = { id: uid(), date: app.today, note: "", ...t, amount: C.round2(t.amount) }; s.tx.push(x); return x.id; };
 const undoTx = ids => () => commit(s => { s.tx = s.tx.filter(t => !ids.includes(t.id)); });
-const leftNow = id => (envById(id) ? C.envPeriod(S(), envById(id), period(), app.today).left : C.balance(S(), id));
+const leftNow = id => (envById(id) ? C.envPeriod(S(), envById(id), period(), app.today).left : C.balance(S(), id, app.today));
 
 // ============ Navigation and looks ============
 actions["nav"] = el => { app.view = el.dataset.view; render(); scrollTo({ top: 0 }); };
@@ -63,7 +64,7 @@ function doSpend(id, a, note, date, extra = []) {
 }
 function borrowPrompt(id, a, note, date, left) {
   const short = C.round2(a - Math.max(0, left)), e = envById(id), p = period();
-  const from = [...S().envelopes.filter(x => !x.archived && x.id !== id).map(x => [x, C.envPeriod(S(), x, p, app.today).left]), ...S().funds.filter(f => !f.done).map(f => [f, C.balance(S(), f.id)])].filter(([, l]) => l > 0);
+  const from = [...S().envelopes.filter(x => !x.archived && x.id !== id).map(x => [x, C.envPeriod(S(), x, p, app.today).left]), ...S().funds.filter(f => !f.done).map(f => [f, C.balance(S(), f.id, app.today)])].filter(([, l]) => l > 0);
   app.pending = { id, a, note, date, short };
   updateSheet(`${sheetHead("Not enough inside", "Cancel")}<p style="font-weight:700;margin-bottom:1rem">${esc(e.name)} has ${m(Math.max(0, left))}. Borrow the other <b>${m(short)}</b> from:</p>
     <div class="pickenv">${from.map(([x, l]) => `<button type="button" data-act="borrow-cover" data-from="${x.id}"${l < short ? ' disabled style="opacity:.45"' : ""}>${esc(x.name)}<small>${esc(cur(l))} inside</small></button>`).join("") || `<p class="small muted">No other envelope has money in it right now.</p>`}</div>
@@ -79,7 +80,7 @@ actions["spend-anyway"] = () => { const q = app.pending; if (q) doSpend(q.id, q.
 // ============ One envelope ============
 const KIND_LABEL = { stuff: "Stuffed", add: "Added", spend: "Spent", move: "Moved", unstuff: "Unstuffed", fix: "Counted" };
 function histRow(t, id) {
-  const d = C.delta(t, id) / 100, other = t.kind === "move" ? thing(t.from === id ? t.to : t.from)?.name : t.kind === "unstuff" ? (t.to === "debt" ? "debt" : t.to === "out" ? "taken out" : thing(t.to)?.name) : "";
+  const d = C.delta(t, id) / 100, other = t.kind === "move" ? nameOf(t.from === id ? t.to : t.from) : t.kind === "unstuff" ? (t.to === "debt" ? "debt" : t.to === "out" ? "taken out" : nameOf(t.to)) : "";
   const label = t.kind === "move" ? (d > 0 ? `Borrowed from ${other}` : `Lent to ${other}`) : t.kind === "unstuff" ? `Unstuffed${other ? ` to ${other}` : ""}` : KIND_LABEL[t.kind];
   return `<div class="li"><span class="t"><span>${esc(t.note || label)}<small>${esc(fdShort(t.date))}${t.note ? ` · ${esc(label)}` : ""}</small></span></span><span style="display:flex;align-items:center;gap:.5rem"><b class="num${d < 0 ? "" : ""}">${d > 0 ? "+" : "−"}${m(Math.abs(d))}</b><button type="button" class="del" data-act="tx-del" data-tx="${t.id}" data-back="${id}" aria-label="Delete this entry">Delete</button></span></div>`;
 }
@@ -87,11 +88,12 @@ export function envSheet(id) {
   const e = envById(id); if (!e) return;
   const p = period(), info = C.envPeriod(S(), e, p, app.today);
   const hist = S().tx.filter(t => C.touches(t, id) && t.date >= p.start && t.date <= p.end).sort((a, b) => b.date.localeCompare(a.date));
+  const earlier = S().tx.filter(t => C.touches(t, id) && t.date < p.start).sort((a, b) => b.date.localeCompare(a.date)).slice(0, 30);
   return `${sheetHead(esc(e.name))}${envFor(e, p).replace(/^<button/, "<div").replace(/<\/button>$/, "</div>").replace(/ data-act="open-env"/, "")}
     <p class="small muted" style="margin:-.4rem 0 1.1rem">${info.stuffed ? `Stuffed ${esc(cur(info.stuffed))} on payday` : "Not stuffed yet this payday"}${info.carried ? ` · ${esc(cur(info.carried))} from before` : ""} · spent ${esc(cur(info.spent))} · ${info.daysLeft} ${info.daysLeft === 1 ? "day" : "days"} left</p>
     ${spendForm(id)}
     <div class="row-btns"><button type="button" class="btn soft small" data-act="env-add" data-id="${id}">${ic("plus")}Add money</button><button type="button" class="btn soft small" data-act="env-borrow" data-id="${id}">${ic("swap")}Borrow</button><button type="button" class="btn soft small" data-act="env-fix" data-id="${id}">Count it</button><button type="button" class="btn soft small" data-act="env-edit" data-id="${id}">${ic("pencil")}Edit</button></div>
-    <div class="hist">${hist.length ? `<div class="ghead">This pay period</div><div class="list">${hist.map(t => histRow(t, id)).join("")}</div>` : ""}</div>`;
+    <div class="hist">${hist.length ? `<div class="ghead">This pay period</div><div class="list">${hist.map(t => histRow(t, id)).join("")}</div>` : ""}${earlier.length ? `<div class="ghead">Earlier</div><div class="list">${earlier.map(t => histRow(t, id)).join("")}</div>` : ""}</div>`;
 }
 actions["open-env"] = el => { app.spendEnv = el.dataset.id; openSheet(envSheet(el.dataset.id), { label: "Envelope" }); };
 actions["tx-del"] = el => {
@@ -104,18 +106,21 @@ actions["tx-del"] = el => {
 const amountSheet = (title, form, id, label, button, extra = "") => openSheet(`${sheetHead(title, "Cancel")}<form data-form="${form}" data-id="${id}"><label class="field"><span>${label}</span><input class="input big" name="amount" inputmode="decimal" placeholder="0.00" autofocus required></label>${extra}<label class="field"><span>Note <span class="muted">(optional)</span></span><input class="input" name="note" maxlength="60"></label><button class="btn full" type="submit">${button}</button></form>`, { label: title });
 actions["env-add"] = el => amountSheet(`Add money to ${envById(el.dataset.id).name}`, "env-add", el.dataset.id, "How much are you putting in?", "Add it");
 forms["env-add"] = f => { const id = f.dataset.id, a = num(val(f, "amount")); if (!(a > 0)) return; let t; commit(s => { t = addTx(s, { kind: "add", env: id, amount: a, note: val(f, "note").trim() }); }); closeSheet(); toast(`Added ${cur(a)} to ${thing(id).name}.`, undoTx([t])); };
-actions["env-fix"] = el => { const e = envById(el.dataset.id), l = C.balance(S(), e.id); openSheet(`${sheetHead(`Count ${esc(e.name)}`, "Cancel")}<form data-form="env-fix" data-id="${e.id}"><p class="small muted" style="margin-bottom:1rem">The app thinks there's ${m(l)} inside. Count it and type what's really there; the difference is noted.</p><label class="field"><span>What's inside now</span><input class="input big" name="amount" inputmode="decimal" value="${esc(String(C.round2(l)))}" autofocus required></label><button class="btn full" type="submit">Save the count</button></form>`, { label: "Count" }); };
-forms["env-fix"] = f => { const id = f.dataset.id, a = num(val(f, "amount")); if (a == null) return; const d = C.round2(a - C.balance(S(), id)); if (!d) { closeSheet(); return toast("Spot on. Nothing to change."); } let t; commit(s => { t = addTx(s, { kind: "fix", env: id, amount: d, note: "Counted" }); }); closeSheet(); toast(`${d > 0 ? "Found" : "Missing"} ${cur(Math.abs(d))}. Noted.`, undoTx([t])); };
+actions["env-fix"] = el => { const e = envById(el.dataset.id), l = C.balance(S(), e.id, app.today); openSheet(`${sheetHead(`Count ${esc(e.name)}`, "Cancel")}<form data-form="env-fix" data-id="${e.id}"><p class="small muted" style="margin-bottom:1rem">The app thinks there's ${m(l)} inside. Count it and type what's really there; the difference is noted.</p><label class="field"><span>What's inside now</span><input class="input big" name="amount" inputmode="decimal" value="${esc(String(C.round2(l)))}" autofocus required></label><button class="btn full" type="submit">Save the count</button></form>`, { label: "Count" }); };
+forms["env-fix"] = f => { const id = f.dataset.id, a = num(val(f, "amount")); if (a == null) return; const d = C.round2(a - C.balance(S(), id, app.today)); if (!d) { closeSheet(); return toast("Spot on. Nothing to change."); } let t; commit(s => { t = addTx(s, { kind: "fix", env: id, amount: d, note: "Counted" }); }); closeSheet(); toast(`${d > 0 ? "Found" : "Missing"} ${cur(Math.abs(d))}. Noted.`, undoTx([t])); };
 actions["env-borrow"] = el => {
   const id = el.dataset.id, e = envById(id), p = period(), info = C.envPeriod(S(), e, p, app.today);
-  const from = [...S().envelopes.filter(x => !x.archived && x.id !== id).map(x => [x, C.envPeriod(S(), x, p, app.today).left]), ...S().funds.filter(f => !f.done).map(f => [f, C.balance(S(), f.id)])].filter(([, l]) => l > 0);
+  const from = [...S().envelopes.filter(x => !x.archived && x.id !== id).map(x => [x, C.envPeriod(S(), x, p, app.today).left]), ...S().funds.filter(f => !f.done).map(f => [f, C.balance(S(), f.id, app.today)])].filter(([, l]) => l > 0);
   app.borrowFrom = from[0]?.[0].id;
   openSheet(`${sheetHead(`Borrow for ${esc(e.name)}`, "Cancel")}<p class="small muted" style="margin-bottom:.8rem">Take from another envelope. It's noted on both, so you can see where it went.</p>
     <div class="pickenv">${from.map(([x, l], i) => `<button type="button" data-act="borrow-pick" data-id="${x.id}" aria-pressed="${i === 0}">${esc(x.name)}<small>${esc(cur(l))} inside</small></button>`).join("") || `<p class="small muted">No other envelope has money in it right now.</p>`}</div>
     <form data-form="borrow" data-id="${id}"><label class="field"><span>How much?</span><input class="input big" name="amount" inputmode="decimal" value="${info.left < 0 ? esc(String(-info.left)) : ""}" placeholder="0.00" autofocus required></label><button class="btn full" type="submit"${from.length ? "" : " disabled"}>Borrow it</button></form>`, { label: "Borrow" });
 };
 actions["borrow-pick"] = el => { app.borrowFrom = el.dataset.id; document.querySelectorAll('[data-act="borrow-pick"]').forEach(b => b.setAttribute("aria-pressed", String(b === el))); };
-forms["borrow"] = f => { const to = f.dataset.id, a = num(val(f, "amount")), from = app.borrowFrom; if (!(a > 0) || !from) return; let t; commit(s => { t = addTx(s, { kind: "move", from, to, amount: a, note: "Borrowed" }); }); closeSheet(); toast(`Borrowed ${cur(a)} from ${thing(from).name}.`, undoTx([t])); };
+forms["borrow"] = f => { const to = f.dataset.id, a = num(val(f, "amount")), from = app.borrowFrom; if (!(a > 0) || !from) return;
+  const src = envById(from), has = C.round2(src ? C.envPeriod(S(), src, period(), app.today).left : C.balance(S(), from, app.today));
+  if (a > has) return toast(`${nameOf(from)} only has ${cur(Math.max(0, has))}. Borrow up to that, or pick another one too.`);
+  let t; commit(s => { t = addTx(s, { kind: "move", from, to, amount: a, note: "Borrowed" }); }); closeSheet(); toast(`Borrowed ${cur(a)} from ${thing(from).name}.`, undoTx([t])); };
 
 // ============ New and edit envelope ============
 let envDraft = null;
@@ -143,12 +148,18 @@ forms["env-edit"] = f => {
   commit(s => { const i = s.envelopes.findIndex(e => e.id === d.id); i >= 0 ? (s.envelopes[i] = d) : s.envelopes.push(d); });
   closeSheet(); toast(isNew ? `${d.name} is in your billfold.` : "Saved.");
 };
-actions["env-archive"] = () => { const id = envDraft.id; commit(s => { const e = s.envelopes.find(x => x.id === id); e.archived = !e.archived; }); closeSheet(); toast(envById(id).archived ? "Put away. Find it again in Settings." : "Back in your billfold."); };
+actions["env-archive"] = () => { const id = envDraft.id, e0 = envById(id), bal = C.round2(C.balance(S(), id, app.today));
+  if (!e0.archived && bal > 0 && !confirm(`${e0.name} still has ${cur(bal)} inside. Take it out of your billfold and put the envelope away?`)) return;
+  if (!e0.archived && bal < 0 && !confirm(`${e0.name} is ${cur(-bal)} below zero. Put it away anyway?`)) return;
+  if (!e0.archived && bal > 0) commit(s => { addTx(s, { kind: "unstuff", env: id, to: "out", amount: bal, note: "Put away" }); }, { render: false });
+  commit(s => { const e = s.envelopes.find(x => x.id === id); e.archived = !e.archived; }); closeSheet(); toast(envById(id).archived ? "Put away. Find it again in Settings." : "Back in your billfold."); };
+// Entries that belong only to this envelope/fund. Borrows and unstuffs into a fund stay, so the other side keeps its money.
+const ownTx = (t, id) => t.env === id && !(t.kind === "unstuff" && t.to !== id && fundById(t.to));
 actions["env-del"] = () => {
-  const id = envDraft.id, e = envById(id), n = S().tx.filter(t => C.touches(t, id)).length;
+  const id = envDraft.id, e = envById(id), n = S().tx.filter(t => ownTx(t, id)).length;
   if (n && !confirm(`Delete ${e.name} and its ${n} entries? To keep the history, choose "Put it away" instead.`)) return;
   const before = JSON.parse(JSON.stringify({ e: S().envelopes, t: S().tx }));
-  commit(s => { s.envelopes = s.envelopes.filter(x => x.id !== id); s.tx = s.tx.filter(t => !C.touches(t, id)); });
+  commit(s => { s.envelopes = s.envelopes.filter(x => x.id !== id); s.tx = s.tx.filter(t => !ownTx(t, id)); });
   closeSheet(); toast(`${e.name} deleted.`, () => commit(s => { s.envelopes = before.e; s.tx = before.t; }));
 };
 
@@ -171,8 +182,9 @@ actions["stuff-tick"] = el => {
 actions["stuff-all"] = () => {
   const p = stuffPeriod(), plan = C.stuffPlan(S(), p), d = draftOf(p), y = scrollY;
   const ids = [];
-  commit(s => { for (const r of plan.rows.filter(x => x.done == null)) { const a = d[r.id] ?? r.suggested; tickRow(s, p, r, a); ids.push(s.tx[s.tx.length - 1].id); } });
-  scrollTo(0, y); toast(`Stuffed ${cur(plan.toGo)}. Every envelope is full.`, undoTx(ids));
+  let total = 0;
+  commit(s => { for (const r of plan.rows.filter(x => x.done == null)) { const a = d[r.id] ?? r.suggested; total += a; tickRow(s, p, r, a); ids.push(s.tx[s.tx.length - 1].id); } });
+  scrollTo(0, y); toast(`Stuffed ${cur(C.round2(total))}. Every envelope is full.`, undoTx(ids));
 };
 live["stuff-amt"] = el => {
   const p = stuffPeriod(), a = num(el.value); if (a == null || a < 0) return;
@@ -246,13 +258,13 @@ actions["fund-kind"] = el => { syncFund(); fundDraft.kind = el.dataset.v; const 
 forms["fund"] = () => {
   syncFund(); const { start, ...d } = fundDraft; d.name = d.name.trim().slice(0, 28); if (!d.name) return;
   const isNew = !S().funds.some(f => f.id === d.id), st = num(start);
-  commit(s => { const i = s.funds.findIndex(f => f.id === d.id); i >= 0 ? (s.funds[i] = d) : s.funds.push(d); if (isNew && st > 0) addTx(s, { kind: "add", env: d.id, amount: st, note: "Already saved", date: C.addDays(period().start, -1) }); });
+  commit(s => { const i = s.funds.findIndex(f => f.id === d.id); i >= 0 ? (s.funds[i] = d) : s.funds.push(d); if (isNew && st > 0) addTx(s, { kind: "add", env: d.id, amount: st, note: "Already saved", opening: true, date: C.addDays(period().start, -1) }); });
   closeSheet(); toast(isNew ? `${d.name} fund started.` : "Saved.");
 };
 actions["fund-del"] = () => {
   const id = fundDraft.id, f = fundById(id); if (!confirm(`Delete the ${f.name} fund and its history?`)) return;
   const before = JSON.parse(JSON.stringify({ f: S().funds, t: S().tx }));
-  commit(s => { s.funds = s.funds.filter(x => x.id !== id); s.tx = s.tx.filter(t => !C.touches(t, id)); });
+  commit(s => { s.funds = s.funds.filter(x => x.id !== id); s.tx = s.tx.filter(t => !ownTx(t, id)); });
   closeSheet(); toast(`${f.name} deleted.`, () => commit(s => { s.funds = before.f; s.tx = before.t; }));
 };
 
@@ -296,7 +308,13 @@ function readPay(f, base) {
   if (C.RHYTHMS[p.rhythm]?.step && !p.anchor) p.anchor = app.today;
   return p;
 }
-forms["pay"] = f => { commit(s => { s.pay = readPay(f, s.pay); }); toast("Pay saved."); };
+forms["pay"] = f => {
+  const oldP = period(), np = readPay(f, S().pay), newP = C.periodOf(np, app.today);
+  const stuffed = S().tx.filter(t => t.kind === "stuff" && t.date >= oldP.start && t.date <= oldP.end && t.date < newP.start);
+  const move = stuffed.length && newP.start !== oldP.start && confirm(`You already stuffed ${cur(C.sum(stuffed, t => t.amount))} this payday. Count it in your new pay period (from ${fdShort(newP.start)}), so you don't stuff twice?`);
+  commit(s => { s.pay = np; if (move) for (const t of s.tx) if (stuffed.some(x => x.id === t.id)) t.date = newP.start; });
+  toast("Pay saved.");
+};
 live["rhythm"] = el => { const f = el.form; const p = readPay(f, f.dataset.form === "setup" ? wz.pay : S().pay); if (f.dataset.form === "setup") wz.pay = p; const box = f.querySelector("[data-payfields]") || f; const keepBtn = [...f.querySelectorAll("button[type=submit],.wz-nav")]; box.innerHTML = payFields(p); if (box === f) keepBtn.forEach(b => f.appendChild(b)); };
 
 // ============ Data: backup, restore, export, move, install ============
@@ -412,7 +430,7 @@ function finishSetup() {
   Object.assign(s.profile, { name: wz.name.trim().slice(0, 30), look: wz.look, currency: wz.currency });
   s.pay = { ...wz.pay };
   s.envelopes = wz.envs.filter(e => e.on).map(e => newEnvelope({ name: e.name, kind: e.kind, group: e.group, amount: num(e.amount) || 0 }));
-  s.meta.setupDone = true; s.meta.createdAt = new Date().toISOString();
+  s.meta.setupDone = true; s.meta.createdAt = new Date().toISOString(); s.meta.startedOn = app.today;
   commit(null, { render: false }); store.askToPersist(); wz = null; app.view = "stuff"; app.start();
   if (isIOS() && !isStandalone()) setTimeout(() => actions["install-help"](), 900);
 }

@@ -2,6 +2,20 @@
 // Dates are "YYYY-MM-DD" strings in the buyer's own calendar. Money is worked out in cents to avoid rounding drift.
 
 const DAY = 86400000;
+
+// Reads what a buyer typed (or what the app pre-filled): "12.50", "12,50", "€1,234.56", "1.234,56 €", "2,000", "2.000 kr.".
+// One separator kind followed by groups of exactly 3 digits is a thousands separator ("2,000" and "2.000" are two thousand).
+export const parseMoney = v => {
+  if (typeof v === "number") return v;
+  let s = String(v ?? "").trim().replace(/[^\d.,-]/g, "").replace(/[.,]+$/, "");
+  if (!s) return NaN;
+  const nC = (s.match(/,/g) || []).length, nD = (s.match(/\./g) || []).length;
+  if (nC && nD) { const dec = s.lastIndexOf(",") > s.lastIndexOf(".") ? "," : "."; s = s.split(dec === "," ? "." : ",").join("").replace(dec, "."); } // 1.234,56 / 1,234.56 / 1,23,456.50
+  else if (nC > 1 || nD > 1) s = s.replace(/[.,]/g, "");                                          // 1,234,567 / 1.234.567 / 1,23,456
+  else if (/^-?[1-9]\d{0,2}[.,]\d{3}$/.test(s)) s = s.replace(/[.,]/, "");                        // 2,000 / 2.000
+  else s = s.replace(",", ".");                                                                     // 12,50 / 12.50
+  return Number(s);
+};
 export const pad = n => String(n).padStart(2, "0");
 export const iso = (y, m, d) => `${y}-${pad(m)}-${pad(d)}`;
 export const parts = s => String(s).split("-").map(Number);
@@ -142,7 +156,7 @@ export function envPeriod(S, env, p, today) {
 // How much to put in each payday so the fund reaches its goal by its date. Fixed for the whole pay period
 // (it is worked out from what was saved before this payday), so ticking it off doesn't change the number.
 export function fundPlan(S, f, p) {
-  const before = balance(S, f.id, addDays(p.start, -1)), now = balance(S, f.id);
+  const before = balance(S, f.id, addDays(p.start, -1)), now = balance(S, f.id, p.end);
   const remaining = round2(Math.max(0, (Number(f.goal) || 0) - before));
   if (f.done || !(Number(f.goal) > 0)) return { saved: now, remaining: Math.max(0, (Number(f.goal) || 0) - now), per: f.done ? 0 : round2(Number(f.per) || 0), paydays: null, finish: null };
   if (f.date) {
@@ -150,7 +164,7 @@ export function fundPlan(S, f, p) {
     const per = remaining <= 0 ? 0 : Math.ceil(remaining / Math.max(1, n));
     return { saved: now, remaining: Math.max(0, round2(f.goal - now)), per, paydays: n, finish: f.date, late: f.date < p.start && remaining > 0 };
   }
-  const per = round2(Number(f.per) || 0);
+  const per = remaining <= 0 ? 0 : round2(Math.min(Number(f.per) || 0, remaining));
   let finish = null;
   if (per > 0 && remaining > 0) {
     const n = Math.ceil(remaining / per);
@@ -177,10 +191,10 @@ export function stuffPlan(S, p) {
       rows.push({ type: "env", id: e.id, name: e.name, cash: e.kind === "cash", group: g, planned, suggested, carried, done: done.length ? sum(done, t => t.amount) : null });
     }
   }
-  for (const f of S.funds.filter(x => !x.done)) {
+  for (const f of S.funds) {
     const fp = fundPlan(S, f, p);
     const done = S.tx.filter(t => t.kind === "stuff" && t.env === f.id && inPeriod(t, p));
-    if (fp.per <= 0 && !done.length) continue;
+    if ((f.done || fp.per <= 0) && !done.length) continue;
     rows.push({ type: "fund", id: f.id, name: f.name, cash: f.kind === "cash", group: "savings", planned: fp.per, suggested: fp.per, carried: 0, done: done.length ? sum(done, t => t.amount) : null });
   }
   const income = round2(S.periodIncome?.[p.start] ?? S.pay.amount ?? 0);
@@ -205,8 +219,11 @@ export function periodSummary(S, p, today) {
   let putC = 0;
   for (const t of tx) if (t.kind === "stuff" || t.kind === "add" || t.kind === "move" || t.kind === "unstuff") for (const f of fundIds) if (touches(t, f)) putC += delta(t, f);
   const putAway = putC / 100;
-  const added = sum(tx.filter(t => ((t.kind === "add" || t.kind === "fix") && (isLive(t.env) || (t.kind === "add" && isFund(t.env))))), t => t.amount);
-  const takenOut = sum(tx.filter(t => t.kind === "unstuff" && isLive(t.env) && !isFund(t.to)), t => t.amount);
+  // Money crossing in or out of the binder (incl. an envelope that was put away or deleted) is "added" or "taken out".
+  const inSys = id => isLive(id) || isFund(id);
+  const added = sum(tx.filter(t => ((t.kind === "add" || t.kind === "fix") && (isLive(t.env) || (t.kind === "add" && isFund(t.env))))
+    || (t.kind === "move" && !inSys(t.from) && inSys(t.to)) || (t.kind === "unstuff" && !inSys(t.env) && isFund(t.to))), t => t.amount);
+  const takenOut = sum(tx.filter(t => (t.kind === "unstuff" && isLive(t.env) && !isFund(t.to)) || (t.kind === "move" && inSys(t.from) && !inSys(t.to))), t => t.amount);
   const per = envs.map(e => ({ e, ...envPeriod(S, e, p, today) }));
   const carried = sum(per, x => x.carried);
   const left = sum(per, x => Math.max(0, x.left));
@@ -223,10 +240,14 @@ export const CHALLENGES = {
   custom: { name: "Your own", blurb: "Your own challenge. All of it makes", cells: (goal, n) => splitEven(goal, n) },
 };
 export function splitEven(goal, n) {
-  n = Math.max(1, Math.min(200, Math.round(n) || 1));
-  const c = cents(goal), base = Math.floor(c / n / 100) * 100, out = Array(n).fill(base / 100);
-  out[n - 1] = round2((c - base * (n - 1)) / 100);
-  return out;
+  const c = Math.max(0, cents(goal));
+  n = Math.max(1, Math.min(200, Math.round(n) || 1, c || 1));
+  // Whole units where the goal allows it (30 over 7 boxes = 5,5,4,4,4,4,4), cents only for what is left over.
+  const unit = Math.floor(c / 100) >= n ? 100 : 1;
+  const units = Math.floor(c / unit), per = Math.floor(units / n), extra = units - per * n;
+  const out = Array.from({ length: n }, (_, i) => (per + (i < extra ? 1 : 0)) * unit);
+  out[n - 1] += c - units * unit;
+  return out.map(x => x / 100);
 }
 export function makeChallenge(type, { goal = 0, count = 0, scale = 1, name = "" } = {}) {
   const def = CHALLENGES[type] || CHALLENGES.custom;
@@ -284,7 +305,9 @@ export function yearStats(S, Y) {
     const m = months[parts(t.date)[1] - 1], a = Number(t.amount) || 0;
     if (t.kind === "stuff") m.stuffed += a;
     if (t.kind === "spend" && envIds.has(t.env)) { m.spent += a; byEnv.set(t.env, (byEnv.get(t.env) || 0) + a); }
-    if ((t.kind === "stuff" || t.kind === "add") && fundIds.has(t.env)) m.saved += a;
+    if ((t.kind === "stuff" || (t.kind === "add" && !t.opening && t.note !== "Already saved")) && fundIds.has(t.env)) m.saved += a;
+    if (t.kind === "move" && fundIds.has(t.to) && !fundIds.has(t.from)) m.saved += a;
+    if (t.kind === "move" && fundIds.has(t.from) && !fundIds.has(t.to)) m.saved -= a;
     if (t.kind === "unstuff" && fundIds.has(t.to)) { m.saved += a; unstuffSaved += a; }
     if (t.kind === "unstuff" && t.to === "debt") { m.debt += a; unstuffDebt += a; }
   }

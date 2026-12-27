@@ -47,15 +47,7 @@ export const fMonthShort = ym => fmtDate(ym + "-01", { month: "short" });
 export const fMonthYear = s => fmtDate(s, { month: "long", year: "numeric" });
 
 export const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0).toFixed(1) + "%";
-export const parseMoney = v => {
-  if (typeof v === "number") return v;
-  let s = String(v ?? "").trim().replace(/[^\d.,-]/g, "");
-  if (!s) return NaN;
-  const lastComma = s.lastIndexOf(","), lastDot = s.lastIndexOf(".");
-  if (lastComma > lastDot) s = s.replace(/\./g, "").replace(",", ".");   // 1.234,56
-  else s = s.replace(/,/g, "");                                            // 1,234.56
-  return Number(s);
-};
+export { parseMoney } from "./calc.js";
 
 export function render() { app.renderFn && app.renderFn(); }
 

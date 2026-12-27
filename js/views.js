@@ -71,11 +71,11 @@ function binder() {
   if (plan.rows.length && !plan.allDone) banners.push(`<div class="banner"><div><b class="fr">${plan.stuffed ? `${cur(plan.toGo)} still to stuff` : "It's payday"}</b><p>${plan.stuffed ? "Finish stuffing this payday's envelopes." : `Give every ${esc(currencyWord())} a job: stuff ${cur(plan.planned)} into your envelopes.`}</p></div><button type="button" class="btn" data-act="nav" data-view="stuff">${ic("env")}Stuff payday</button></div>`);
   const u = unstuffDue();
   if (u) banners.push(`<div class="banner"><div><b class="fr">Unstuff day</b><p>${cur(u.total)} is still in your envelopes from ${esc(rangeText(u.p))}. Keep it, save it or pay off debt.</p></div><button type="button" class="btn ghost" data-act="unstuff" data-when="${u.which}">Unstuff</button></div>`);
-  const tot = Math.max(1, sm.spent + sm.left + sm.putAway), w = x => ((x / tot) * 100).toFixed(1) + "%";
+  const tot = Math.max(1, sm.spent + sm.left + Math.max(0, sm.putAway)), w = x => ((Math.max(0, x) / tot) * 100).toFixed(1) + "%";
   const cash = envs.filter(e => e.kind === "cash").length;
   const ledger = `<div class="ledger"><div class="ltop"><span>${sm.stuffed ? `This payday you stuffed<b class="fr">${m(sm.stuffed)}</b>${plan.unassigned === 0 && plan.allDone ? "and every " + esc(currencyWord()) + " has a job" : ""}` : "Nothing stuffed yet this payday"}</span><span>Saved this year<b class="fr"><span class="m num">${esc(fmtR(saved))}</span></b></span></div>
     <div class="lbar"><i class="k1" style="width:${w(sm.spent)}"></i><i class="k2" style="width:${w(sm.left)}"></i><i class="k3" style="width:${w(sm.putAway)}"></i></div>
-    <div class="lkeys"><span><i class="k1"></i>Spent <b>${m(sm.spent)}</b></span><span><i class="k2"></i>Left in envelopes <b>${m(sm.left)}</b>${sm.leftCash && sm.leftCash !== sm.left ? `<span>(${m(sm.leftCash)} in cash)</span>` : ""}</span><span><i class="k3"></i>Put away <b>${m(sm.putAway)}</b></span>${sm.over > 0 ? `<span class="lover">Over budget <b>−${m(sm.over)}</b></span>` : ""}</div>${ledgerNote(sm)}</div>`;
+    <div class="lkeys"><span><i class="k1"></i>Spent <b>${m(sm.spent)}</b></span><span><i class="k2"></i>Left in envelopes <b>${m(sm.left)}</b>${sm.leftCash && sm.leftCash !== sm.left ? `<span>(${m(sm.leftCash)} in cash)</span>` : ""}</span><span><i class="k3"></i>${sm.putAway < 0 ? `Taken from funds <b>${m(-sm.putAway)}</b>` : `Put away <b>${m(sm.putAway)}</b>`}</span>${sm.over > 0 ? `<span class="lover">Over budget <b>−${m(sm.over)}</b></span>` : ""}</div>${ledgerNote(sm)}</div>`;
   const grid = `<div class="sec"><h2>Envelopes</h2><span>${cash} cash · ${envs.length - cash} card${sm.leftCash ? ` · ${m(sm.leftCash)} cash in your billfold` : ""}</span></div>
     <div class="binder">${envs.map(e => envFor(e, p)).join("")}<button type="button" class="env addnew" data-act="env-new">${ic("plus")}New envelope</button></div>`;
   return `${title}${banners.join("")}${ledger}${grid}<div class="lower">${fundsMini(p)}${nextPaydayMini(p)}${challengeMini()}</div>`;
@@ -86,13 +86,13 @@ export function unstuffDue() {
   const p = period(), prev = C.prevPeriod(S().pay, p), done = S().meta.unstuffed || {};
   const leftIn = q => C.sum(liveEnvs(), e => Math.max(0, C.balance(S(), e.id, q.end)));
   if (C.daysLeft(p, app.today) <= 1 && !done[p.start]) { const t = C.sum(liveEnvs(), e => Math.max(0, C.envPeriod(S(), e, p, app.today).left)); if (t > 0) return { p, total: t, which: "this" }; }
-  if (C.diffDays(p.start, app.today) <= 3 && !done[prev.start] && prev.start >= String(S().meta.createdAt).slice(0, 10)) { const t = leftIn(prev); if (t > 0) return { p: prev, total: t, which: "prev" }; }
+  if (C.diffDays(p.start, app.today) <= 3 && !done[prev.start] && prev.end >= (S().meta.startedOn || String(S().meta.createdAt).slice(0, 10))) { const t = leftIn(prev); if (t > 0) return { p: prev, total: t, which: "prev" }; }
   return null;
 }
 
 function fundsMini(p) {
   const fs = S().funds.filter(f => !f.done);
-  const total = C.sum(S().funds, f => C.balance(S(), f.id));
+  const total = C.sum(S().funds, f => C.balance(S(), f.id, app.today));
   return `<section><div class="sec"><h2>Sinking funds</h2><span>${m(total)} saved</span></div>
     ${fs.length ? fs.slice(0, 5).map(f => { const fp = C.fundPlan(S(), f, p); return `<button type="button" class="fund" data-act="open-fund" data-id="${f.id}"><div class="frow"><span class="nm"><b>${esc(f.name)}</b>${ic(f.kind === "card" ? "card" : "cash")}</span><span class="v">${m(fp.saved)}${f.goal ? `<small>of ${esc(cur(f.goal))}</small>` : ""}</span></div><span class="line"><i style="width:${f.goal ? Math.min(100, fp.saved / f.goal * 100).toFixed(1) : 0}%"></i></span><div class="fsub">${fundLine(f, p)}</div></button>`; }).join("")
       + (fs.length > 5 ? `<button type="button" class="act" data-act="nav" data-view="funds">All ${fs.length} funds</button>` : "")
@@ -132,7 +132,7 @@ function challengeMini() {
 function ledgerNote(sm) {
   const bits = [];
   if (sm.carried > 0) bits.push(`${m(sm.carried)} carried over from before`);
-  else if (sm.carried < 0) bits.push(`${m(-sm.carried)} still owed from before`);
+  else if (sm.carried < 0) bits.push(`${m(-sm.carried)} overspent before this payday`);
   if (sm.added > 0) bits.push(`${m(sm.added)} added`);
   else if (sm.added < 0) bits.push(`${m(-sm.added)} taken off in counts`);
   if (sm.takenOut > 0) bits.push(`${m(sm.takenOut)} unstuffed`);
