@@ -201,7 +201,7 @@ actions["unstuff"] = el => {
   const due = unstuffDue(), which = el?.dataset?.when || due?.which || "this";
   const p = period(), u = which === "prev" ? C.prevPeriod(S().pay, p) : p, date = which === "prev" ? u.end : app.today;
   const rows = S().envelopes.filter(e => !e.archived).map(e => ({ e, l: which === "prev" ? C.balance(S(), e.id, u.end) : C.envPeriod(S(), e, p, app.today).left })).filter(x => x.l > 0);
-  app.unstuff = { which, u, date, rows };
+  app.unstuff = { which, u, date, rows, wasDue: unstuffDue()?.p.start === u.start };
   const funds = S().funds.filter(f => !f.done);
   openSheet(`${sheetHead("Unstuff", "Cancel")}<p class="small muted" style="margin-bottom:1rem">What's left from ${esc(rangeText(u))}. Keep it for next time, save it, or pay off debt. You choose for each envelope.</p>
     ${rows.length ? `<form data-form="unstuff">${rows.map(({ e, l }) => `<div class="li"><span class="t">${ic(e.kind === "card" ? "card" : "cash")}<span>${esc(e.name)}<small>${esc(cur(l))} left</small></span></span>
@@ -217,7 +217,7 @@ forms["unstuff"] = f => {
       addTx(s, { kind: "unstuff", env: e.id, to, amount: l, date: U.date, note: "Unstuffed" }); ids.push(s.tx[s.tx.length - 1].id);
       moved += l; if (to === "debt") debt += l; else if (to !== "out") saved += l;
     }
-    s.meta.unstuffed = { ...(s.meta.unstuffed || {}), [U.u.start]: true };
+    if (ids.length || U.wasDue) s.meta.unstuffed = { ...(s.meta.unstuffed || {}), [U.u.start]: true };
   });
   closeSheet();
   toast(moved ? `Unstuffed ${cur(moved)}${saved ? `: ${cur(saved)} saved` : ""}${debt ? `${saved ? "," : ":"} ${cur(debt)} to debt` : ""}.` : "Kept everything for next time.", ids.length ? undoTx(ids) : null);
@@ -238,7 +238,9 @@ actions["open-fund"] = el => openSheet(fundSheet(el.dataset.id), { label: "Fund"
 actions["fund-add"] = el => amountSheet(`Add to ${fundById(el.dataset.id).name}`, "fund-add", el.dataset.id, "How much are you putting in?", "Add it");
 forms["fund-add"] = f => { const id = f.dataset.id, a = num(val(f, "amount")); if (!(a > 0)) return; let t; commit(s => { t = addTx(s, { kind: "add", env: id, amount: a, note: val(f, "note").trim() }); }); closeSheet(); toast(`Added ${cur(a)} to ${thing(id).name}.`, undoTx([t])); };
 actions["fund-take"] = el => amountSheet(`Take out of ${fundById(el.dataset.id).name}`, "fund-take", el.dataset.id, "How much did you use?", "Take it out");
-forms["fund-take"] = f => { const id = f.dataset.id, a = num(val(f, "amount")); if (!(a > 0)) return; let t; commit(s => { t = addTx(s, { kind: "spend", env: id, amount: a, note: val(f, "note").trim() }); }); closeSheet(); toast(`Took ${cur(a)} out of ${thing(id).name}.`, undoTx([t])); };
+forms["fund-take"] = f => { const id = f.dataset.id, a = num(val(f, "amount")); if (!(a > 0)) return;
+  const has = C.round2(C.balance(S(), id, app.today)); if (a > has) return toast(`${nameOf(id)} only has ${cur(Math.max(0, has))} in it.`);
+  let t; commit(s => { t = addTx(s, { kind: "spend", env: id, amount: a, note: val(f, "note").trim() }); }); closeSheet(); toast(`Took ${cur(a)} out of ${thing(id).name}.`, undoTx([t])); };
 actions["fund-done"] = el => { const id = el.dataset.id; commit(s => { const f = s.funds.find(x => x.id === id); f.done = !f.done; }); updateSheet(fundSheet(id)); };
 let fundDraft = null;
 function fundForm() {
@@ -319,24 +321,24 @@ live["rhythm"] = el => { const f = el.form; const p = readPay(f, f.dataset.form 
 
 // ============ Data: backup, restore, export, move, install ============
 actions["backup"] = async () => {
-  const data = JSON.stringify({ app: "billfold", version: 1, exportedAt: new Date().toISOString(), state: S() }, null, 1);
+  const data = JSON.stringify({ app: "billfold", version: 1, exportedAt: new Date().toISOString(), exportedOn: app.today, state: S() }, null, 1);
   const r = await shareOrDownload(`billfold-backup-${app.today}.json`, data, "application/json");
   if (r === "cancelled") return;
-  commit(s => { s.meta.lastBackup = new Date().toISOString(); });
+  commit(s => { s.meta.lastBackup = app.today; });
   toast(r === "shared" ? "Backup ready. Save it to Files, Drive or email." : "Backup saved to your downloads.");
 };
 actions["restore"] = async () => {
   const f = await pickFile(".json,application/json"); if (!f) return;
   let d; try { d = JSON.parse(f.text); } catch { return toast("That file isn't a Billfold backup."); }
   if (d?.app !== "billfold" || !d.state) return toast("That file isn't a Billfold backup.");
-  openSheet(`${sheetHead("Restore this backup?", "Cancel")}<p style="font-weight:700;margin-bottom:1rem">Backup from ${esc(fd(String(d.exportedAt || "").slice(0, 10) || app.today))} with ${(d.state.envelopes || []).length} envelopes and ${(d.state.tx || []).length} entries. It replaces what's on this device now.</p><button type="button" class="btn full" data-act="restore-go">Yes, restore it</button>`, { label: "Restore" });
-  actions["restore-go"] = () => { const st = normalise(d.state); st.meta.unlocked = true; st.meta.setupDone = true; st.meta.demo = app.demo; app.S = st; commit(null); applyLook(); closeSheet(); app.view = "binder"; render(); toast("Restored. Welcome back."); };
+  openSheet(`${sheetHead("Restore this backup?", "Cancel")}<p style="font-weight:700;margin-bottom:1rem">Backup from ${esc(fd(d.exportedOn || String(d.exportedAt || "").slice(0, 10) || app.today))} with ${(d.state.envelopes || []).length} envelopes and ${(d.state.tx || []).length} entries. It replaces what's on this device now.</p><button type="button" class="btn full" data-act="restore-go">Yes, restore it</button>`, { label: "Restore" });
+  actions["restore-go"] = () => { const st = normalise(d.state); st.meta.unlocked = true; st.meta.setupDone = true; st.meta.demo = app.demo; app.S = st; commit(null); applyLook(); closeSheet(); app.view = "binder"; wz = null; if (app.renderFn) render(); else app.start(); toast("Restored. Welcome back."); };
 };
 actions["move-phone"] = () => {
   const link = location.origin + location.pathname.replace(/index\.html$/, "");
   openSheet(`${sheetHead("Move to another device")}<p class="small muted" style="margin-bottom:1rem">Your billfold lives on this device only, for privacy. Moving it takes a minute.</p>
     <ol class="steps"><li>Make a backup here<div style="margin-top:.4rem"><button type="button" class="btn soft small" data-act="backup">Back up now</button></div></li><li>Send the file to yourself<small>AirDrop, WhatsApp to yourself, email or Google Drive.</small></li>
-    <li>On the other device, open Billfold<small><span style="word-break:break-all">${esc(link)}</span></small></li><li>Unlock, then Settings, Restore from a backup</li></ol>`, { label: "Move" });
+    <li>On the other device, open Billfold<small><span style="word-break:break-all">${esc(link)}</span></small></li><li>Unlock, then tap Restore a backup</li></ol>`, { label: "Move" });
 };
 actions["export-csv"] = async () => {
   const q = v => `"${String(v ?? "").replace(/"/g, '""')}"`, name = id => (id === "debt" ? "Debt" : id === "out" ? "Taken out" : thing(id)?.name || "");
@@ -398,6 +400,7 @@ export function renderSetup() {
   const prog = `<div class="progress">${[1, 2, 3].map(i => `<i class="${i <= wz.step ? "on" : ""}"></i>`).join("")}</div>`;
   let body = "";
   if (wz.step === 1) body = `<h1 class="fr">Let's make your <em class="it">billfold</em></h1><p style="margin:.2rem 0 1.2rem;color:var(--body)">Three quick steps. You can change everything later.</p>
+    <p class="small muted" style="margin:-.6rem 0 1.2rem">Moving from another phone or computer? <button type="button" class="act" data-act="restore">Restore a backup</button></p>
     <label class="field"><span>What should I call you? <span class="muted">(optional)</span></span><input class="input" name="name" value="${esc(wz.name)}" autocomplete="given-name"></label>
     <div class="field"><span>Pick your billfold</span><div class="looks">${Object.entries(LOOKS).map(([k, [n, sw, mt]]) => `<button type="button" class="look" data-act="wz-look" data-v="${k}" aria-pressed="${wz.look === k}" style="--sw:${sw};--mt:${mt}"><i></i>${n}</button>`).join("")}</div><small>Each one has a dark mode too.</small></div>
     <label class="field"><span>Currency</span><select class="input" name="currency">${CURRENCIES.map(([c, l]) => `<option value="${c}"${c === wz.currency ? " selected" : ""}>${esc(l)}</option>`).join("")}</select></label>`;

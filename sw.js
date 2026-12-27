@@ -1,5 +1,7 @@
-// Billfold — keeps the app working offline, and quietly picks up updates in the background.
-const VERSION = "billfold-1.0.3";
+// Billfold — keeps the app working offline, and picks up updates as one whole set.
+// Every file of a version is fetched together when the new version installs, so old and new files never mix.
+// After a change to the app, raise VERSION: that is what makes buyers' phones download the new set.
+const VERSION = "billfold-1.0.4";
 const FONTS = "billfold-fonts";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/looks.css", "css/app.css",
@@ -8,7 +10,7 @@ const FILES = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES)).then(() => self.skipWaiting()));
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {
@@ -24,22 +26,21 @@ self.addEventListener("fetch", e => {
     return;
   }
   if (url.origin !== location.origin) return;
-  e.respondWith(networkFirst(req));
+  e.respondWith(fromThisVersion(req));
 });
 
-// The app's own files: fresh from the web when online (so every buyer gets fixes), from the cache when offline or slow.
-async function networkFirst(req) {
+// The app's own files come from this version's set (fast, works offline, never half old and half new).
+// Anything not in the set yet is fetched from the web and kept.
+async function fromThisVersion(req) {
   const cache = await caches.open(VERSION);
-  const key = new Request(new URL(req.url).pathname);
-  const fromCache = async () => (await cache.match(req, { ignoreSearch: true })) || (req.mode === "navigate" ? await cache.match("index.html") : null);
-  const net = fetch(req).then(res => { if (res && res.ok) cache.put(key, res.clone()); return res; });
-  const timeout = new Promise(r => setTimeout(r, 3000));
+  const hit = (await cache.match(req, { ignoreSearch: true })) || (req.mode === "navigate" ? await cache.match("index.html") : null);
+  if (hit) return hit;
   try {
-    const res = await Promise.race([net, timeout.then(fromCache)]);
-    if (res) return res;
-    return await net;
+    const res = await fetch(req);
+    if (res && res.ok) cache.put(new Request(new URL(req.url).pathname), res.clone());
+    return res;
   } catch {
-    return (await fromCache()) || new Response("You're offline and this page isn't saved yet.", { status: 503 });
+    return new Response("You're offline and this page isn't saved yet.", { status: 503 });
   }
 }
 

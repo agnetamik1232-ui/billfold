@@ -34,9 +34,11 @@ async function idbSet(key, val) {
 }
 
 export async function load() {
-  let raw = null;
-  try { raw = await idbGet(KEY); } catch { /* fall back */ }
-  if (!raw) { try { raw = JSON.parse(localStorage.getItem("billfold-state") || "null"); } catch { raw = null; } }
+  let a = null, b = null;
+  try { a = await idbGet(KEY); } catch { /* fall back */ }
+  try { b = JSON.parse(localStorage.getItem("billfold-state") || "null"); } catch { b = null; }
+  // If saving to IndexedDB ever failed, the newer copy is in localStorage: take whichever was saved last.
+  const raw = a && b ? ((b.meta?.savedAt || 0) > (a.meta?.savedAt || 0) ? b : a) : a || b;
   return raw ? normalise(raw) : null;
 }
 
@@ -52,7 +54,8 @@ export async function flush() {
   if (!pending) return;
   const snapshot = JSON.parse(JSON.stringify(pending));
   pending = null;
-  try { await idbSet(KEY, snapshot); }
+  snapshot.meta = { ...(snapshot.meta || {}), savedAt: Date.now() };
+  try { await idbSet(KEY, snapshot); try { localStorage.removeItem("billfold-state"); } catch { /* ignore */ } }
   catch { try { localStorage.setItem("billfold-state", JSON.stringify(snapshot)); } catch { /* storage full or blocked */ } }
 }
 
