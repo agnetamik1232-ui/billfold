@@ -187,20 +187,32 @@ export function stuffPlan(S, p) {
   const planned = sum(rows, r => r.suggested);
   const stuffed = sum(rows.filter(r => r.done != null), r => r.done);
   const toGo = sum(rows.filter(r => r.done == null), r => r.suggested);
-  return { rows, income, planned, stuffed, toGo, unassigned: round2(income - planned), allDone: rows.length > 0 && rows.every(r => r.done != null) };
+  // What will really go into envelopes: the amount actually stuffed where a row is ticked, the plan where it isn't.
+  const giving = round2(stuffed + toGo);
+  return { rows, income, planned, giving, stuffed, toGo, unassigned: round2(income - giving), allDone: rows.length > 0 && rows.every(r => r.done != null) };
 }
 
-// What this payday did: stuffed, spent, still in envelopes, put away.
+// What this payday did: stuffed, spent, still in envelopes, put away. Built so the parts always add up:
+//   stuffed + carried + added - takenOut = spent + left - over + putAway
+// (carried = in the envelopes before this payday; added = "Add money" and count fixes; takenOut = unstuffed to debt or out;
+//  over = envelopes spent past zero; putAway = what went into sinking funds this payday, from any envelope or straight in).
 export function periodSummary(S, p, today) {
-  const envs = S.envelopes.filter(e => !e.archived), fundIds = new Set(S.funds.map(f => f.id)), envIds = new Set(S.envelopes.map(e => e.id));
+  const envs = S.envelopes.filter(e => !e.archived), fundIds = new Set(S.funds.map(f => f.id)), liveIds = new Set(envs.map(e => e.id));
   const tx = S.tx.filter(t => inPeriod(t, p));
-  const stuffed = sum(tx.filter(t => t.kind === "stuff"), t => t.amount);
-  const spent = sum(tx.filter(t => t.kind === "spend" && envIds.has(t.env)), t => t.amount);
-  const putAway = sum(tx.filter(t => (t.kind === "stuff" || t.kind === "add") && fundIds.has(t.env)), t => t.amount);
+  const isLive = id => liveIds.has(id), isFund = id => fundIds.has(id);
+  const stuffed = sum(tx.filter(t => t.kind === "stuff" && (isLive(t.env) || isFund(t.env))), t => t.amount);
+  const spent = sum(tx.filter(t => t.kind === "spend" && isLive(t.env)), t => t.amount);
+  let putC = 0;
+  for (const t of tx) if (t.kind === "stuff" || t.kind === "add" || t.kind === "move" || t.kind === "unstuff") for (const f of fundIds) if (touches(t, f)) putC += delta(t, f);
+  const putAway = putC / 100;
+  const added = sum(tx.filter(t => ((t.kind === "add" || t.kind === "fix") && (isLive(t.env) || (t.kind === "add" && isFund(t.env))))), t => t.amount);
+  const takenOut = sum(tx.filter(t => t.kind === "unstuff" && isLive(t.env) && !isFund(t.to)), t => t.amount);
   const per = envs.map(e => ({ e, ...envPeriod(S, e, p, today) }));
+  const carried = sum(per, x => x.carried);
   const left = sum(per, x => Math.max(0, x.left));
+  const over = sum(per, x => x.over);
   const leftCash = sum(per.filter(x => x.e.kind === "cash"), x => Math.max(0, x.left));
-  return { stuffed, spent, putAway, left, leftCash, per };
+  return { stuffed, spent, putAway, left, over, leftCash, carried, added, takenOut, per, overNames: per.filter(x => x.over > 0).map(x => x.e.name) };
 }
 
 // ---------- Savings challenges ----------

@@ -75,7 +75,7 @@ function binder() {
   const cash = envs.filter(e => e.kind === "cash").length;
   const ledger = `<div class="ledger"><div class="ltop"><span>${sm.stuffed ? `This payday you stuffed<b class="fr">${m(sm.stuffed)}</b>${plan.unassigned === 0 && plan.allDone ? "and every " + esc(currencyWord()) + " has a job" : ""}` : "Nothing stuffed yet this payday"}</span><span>Saved this year<b class="fr"><span class="m num">${esc(fmtR(saved))}</span></b></span></div>
     <div class="lbar"><i class="k1" style="width:${w(sm.spent)}"></i><i class="k2" style="width:${w(sm.left)}"></i><i class="k3" style="width:${w(sm.putAway)}"></i></div>
-    <div class="lkeys"><span><i class="k1"></i>Spent <b>${m(sm.spent)}</b></span><span><i class="k2"></i>Left in envelopes <b>${m(sm.left)}</b>${sm.leftCash && sm.leftCash !== sm.left ? `<span>(${m(sm.leftCash)} in cash)</span>` : ""}</span><span><i class="k3"></i>Put away <b>${m(sm.putAway)}</b></span></div></div>`;
+    <div class="lkeys"><span><i class="k1"></i>Spent <b>${m(sm.spent)}</b></span><span><i class="k2"></i>Left in envelopes <b>${m(sm.left)}</b>${sm.leftCash && sm.leftCash !== sm.left ? `<span>(${m(sm.leftCash)} in cash)</span>` : ""}</span><span><i class="k3"></i>Put away <b>${m(sm.putAway)}</b></span>${sm.over > 0 ? `<span class="lover">Over budget <b>−${m(sm.over)}</b></span>` : ""}</div>${ledgerNote(sm)}</div>`;
   const grid = `<div class="sec"><h2>Envelopes</h2><span>${cash} cash · ${envs.length - cash} card${sm.leftCash ? ` · ${m(sm.leftCash)} cash in your billfold` : ""}</span></div>
     <div class="binder">${envs.map(e => envFor(e, p)).join("")}<button type="button" class="env addnew" data-act="env-new">${ic("plus")}New envelope</button></div>`;
   return `${title}${banners.join("")}${ledger}${grid}<div class="lower">${fundsMini(p)}${nextPaydayMini(p)}${challengeMini()}</div>`;
@@ -128,12 +128,26 @@ function challengeMini() {
     <div class="gfoot"><span><b class="fr">${m(C.challengeSaved(c))}</b> saved</span><span>${pick != null ? `Today: envelope ${pick + 1}` : `of ${esc(cur(C.challengeTotal(c)))}`}</span></div></section>`;
 }
 
+// The extra money in the home totals, said in words, so the parts visibly add up to what was stuffed.
+function ledgerNote(sm) {
+  const bits = [];
+  if (sm.carried > 0) bits.push(`${m(sm.carried)} carried over from before`);
+  else if (sm.carried < 0) bits.push(`${m(-sm.carried)} still owed from before`);
+  if (sm.added > 0) bits.push(`${m(sm.added)} added`);
+  else if (sm.added < 0) bits.push(`${m(-sm.added)} taken off in counts`);
+  if (sm.takenOut > 0) bits.push(`${m(sm.takenOut)} unstuffed`);
+  const over = sm.over > 0 ? `${sm.overNames.length === 1 ? esc(sm.overNames[0]) + " is" : sm.overNames.length + " envelopes are"} ${m(sm.over)} over budget.` : "";
+  if (!bits.length && !over) return "";
+  return `<p class="lnote">${bits.length ? `Also counted: ${bits.join(" · ")}. ` : ""}${over}</p>`;
+}
+
 // ---------------- STUFF PAYDAY ----------------
 function stuff() {
   const p = stuffPeriod(), plan = C.stuffPlan(S(), p), draft = (app.stuffDraft ||= {})[p.start] ||= {};
   const target = plan.income || plan.planned;
   const pctv = plan.planned > 0 ? Math.min(100, (plan.stuffed / plan.planned) * 100) : 0;
-  const jobs = plan.unassigned === 0 ? `<div class="jobs">Every ${esc(currencyWord())} has a job.</div>` : plan.unassigned > 0 ? `<div class="jobs r">${m(plan.unassigned)} doesn't have a job yet. Give it to an envelope or a fund.</div>` : `<div class="jobs r">That's ${m(-plan.unassigned)} more than this pay. Lower an envelope or two.</div>`;
+  const giving = C.sum(plan.rows, r => r.done ?? (draft[r.id] ?? r.suggested)), unassigned = C.round2(plan.income - giving);
+  const jobs = !(plan.income > 0) ? `<div class="jobs n">Type what this pay was above, and I'll check every ${esc(currencyWord())} has a job.</div>` : unassigned === 0 ? `<div class="jobs">Every ${esc(currencyWord())} has a job.</div>` : unassigned > 0 ? `<div class="jobs r">${m(unassigned)} doesn't have a job yet. Give it to an envelope or a fund.</div>` : `<div class="jobs r">That's ${m(-unassigned)} more than this pay. Lower an envelope or two.</div>`;
   const groups = [...C.GROUPS, ["savings", "Sinking funds"]].map(([g, label]) => {
     const rows = plan.rows.filter(r => r.group === g); if (!rows.length) return "";
     return `<div class="ghead">${esc(label)}</div>${rows.map(r => {
