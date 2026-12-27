@@ -191,7 +191,7 @@ live["stuff-amt"] = el => {
   const id = el.dataset.id, row = C.stuffPlan(S(), p).rows.find(r => r.id === id); if (!row) return;
   if (row.done != null) { commit(s => { const t = s.tx.find(x => x.kind === "stuff" && x.env === id && x.date >= p.start && x.date <= p.end); if (t) t.amount = a || 0.0001; }, { render: false }); }
   else draftOf(p)[id] = a;
-  clearTimeout(app.stuffT); app.stuffT = setTimeout(() => { const y = scrollY, f = document.activeElement?.dataset?.id; render(); scrollTo(0, y); if (f) { const i = document.querySelector(`[data-live="stuff-amt"][data-id="${f}"]`); if (i) { i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }, 900);
+  clearTimeout(app.stuffT); app.stuffT = setTimeout(() => { const y = scrollY, f = document.activeElement?.dataset?.id; render(); scrollTo(0, y); if (f) { const i = document.querySelector(`[data-live="stuff-amt"][data-id="${f}"]`); if (i) { i.dataset.keepCaret = "1"; i.focus(); i.setSelectionRange(i.value.length, i.value.length); } } }, 900);
 };
 live["pay-in"] = el => { const p = stuffPeriod(), a = num(el.value); if (a == null) return; commit(s => { if (a === C.round2(s.pay.amount)) delete s.periodIncome[p.start]; else s.periodIncome[p.start] = a; }, { render: false }); clearTimeout(app.payT); app.payT = setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 1200); };
 live["max-note"] = el => commit(s => { s.profile.maxNote = Number(el.value) || 0; });

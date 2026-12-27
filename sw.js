@@ -1,7 +1,7 @@
 // Billfold — keeps the app working offline, and picks up updates as one whole set.
 // Every file of a version is fetched together when the new version installs, so old and new files never mix.
 // After a change to the app, raise VERSION: that is what makes buyers' phones download the new set.
-const VERSION = "billfold-1.0.4";
+const VERSION = "billfold-1.0.5";
 const FONTS = "billfold-fonts";
 const FILES = [
   "./", "index.html", "manifest.webmanifest", "css/looks.css", "css/app.css",
@@ -10,7 +10,12 @@ const FILES = [
 ];
 
 self.addEventListener("install", e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(FILES.map(f => new Request(f, { cache: "reload" })))).then(() => self.skipWaiting()));
+  // Each file is fetched as file?v=VERSION so no browser or CDN cache can hand back an older copy, then kept under its plain name.
+  e.waitUntil(caches.open(VERSION).then(c => Promise.all(FILES.map(async f => {
+    const res = await fetch(new Request(f + (f.includes("?") ? "&" : "?") + "v=" + VERSION, { cache: "reload" }));
+    if (!res.ok) throw new Error("Could not fetch " + f);
+    await c.put(f, res);
+  }))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener("activate", e => {

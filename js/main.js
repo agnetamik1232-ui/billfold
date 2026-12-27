@@ -57,7 +57,7 @@ document.addEventListener("input", e => { const el = e.target.closest("[data-liv
 document.addEventListener("change", e => { const el = e.target.closest("[data-live]"); if (el && isChoice(el)) live[el.dataset.live]?.(el, e); });
 document.addEventListener("keydown", e => { if (e.key === "Escape" && isSheetOpen()) closeSheet(); });
 // select the amount when an amount box gets focus, so typing replaces it
-document.addEventListener("focusin", e => { if (e.target.matches?.(".amtin")) setTimeout(() => e.target.select?.(), 0); });
+document.addEventListener("focusin", e => { if (e.target.matches?.(".amtin")) { if (e.target.dataset.keepCaret) { delete e.target.dataset.keepCaret; return; } setTimeout(() => e.target.select?.(), 0); } });
 function checkDay() { const t = todayISO(); if (t !== app.today) { app.today = t; if (app.renderFn && !isSheetOpen()) render(); } }
 document.addEventListener("visibilitychange", () => { if (document.visibilityState === "visible") checkDay(); });
 setInterval(checkDay, 60000);
@@ -73,7 +73,7 @@ async function boot() {
   if (!s.meta.setupDone) return renderSetup();
   app.start();
 }
-boot().catch(err => {
+boot().then(() => { try { sessionStorage.removeItem("billfold-retry"); } catch { /* ignore */ } }).catch(err => {
   console.error(err);
   document.getElementById("app").innerHTML = `<div class="center-screen"><div class="center-card"><h1 class="fr">Something went wrong</h1><p style="margin:.6rem 0 1rem">Your billfold is safe on this device. Try reloading. If it keeps happening, message the shop with this: ${String(err && err.message || err).replace(/[<>&]/g, "")}</p><button class="btn" onclick="location.reload()">Reload</button></div></div>`;
 });
@@ -85,7 +85,7 @@ if ("serviceWorker" in navigator && location.protocol !== "file:" && !params.has
   // A new version took over: reload once to use it, but never while a sheet (a form) is open. Saved data is written first.
   if (navigator.serviceWorker.controller) {
     let reloading = false;
-    const reloadWhenFree = () => { if (reloading) return; if (isSheetOpen()) return setTimeout(reloadWhenFree, 1500); reloading = true; store.flush().finally(() => location.reload()); };
+    const reloadWhenFree = () => { if (reloading) return; if (isSheetOpen() || !app.renderFn || /^(INPUT|TEXTAREA|SELECT)$/.test(document.activeElement?.tagName || "")) return setTimeout(reloadWhenFree, 1500); reloading = true; store.flush().finally(() => location.reload()); };
     navigator.serviceWorker.addEventListener("controllerchange", reloadWhenFree);
   }
 }

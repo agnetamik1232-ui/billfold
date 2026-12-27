@@ -25,6 +25,7 @@
 <div id="sheet-root"></div>
 <div id="toast" class="toast" role="status" aria-live="polite"></div>
 <noscript><p style="padding:2rem">Billfold needs JavaScript turned on.</p></noscript>
+<script>/* Safety net: if the app has not started after 6 s (e.g. a half-finished update), reload once. */setTimeout(function(){try{var a=document.getElementById("app");if(a&&/Opening your/.test(a.textContent)&&!sessionStorage.getItem("billfold-retry")){sessionStorage.setItem("billfold-retry","1");location.reload();}}catch(e){}},6000);</script>
 <script type="module" src="js/main.js"></script>
 </body>
 </html>

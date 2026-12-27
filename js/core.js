@@ -1,5 +1,6 @@
 // Billfold — shared app state and small helpers used by every screen.
 import { todayISO, parts } from "./calc.js";
+import * as calcNS from "./calc.js";
 import * as store from "./store.js";
 
 export const app = { S: null, today: todayISO(), view: "home", demo: false, photo: false, renderFn: null };
@@ -47,7 +48,8 @@ export const fMonthShort = ym => fmtDate(ym + "-01", { month: "short" });
 export const fMonthYear = s => fmtDate(s, { month: "long", year: "numeric" });
 
 export const pct = (a, b) => (b > 0 ? Math.max(0, Math.min(100, (a / b) * 100)) : 0).toFixed(1) + "%";
-export { parseMoney } from "./calc.js";
+// Read through the namespace (not a named import), so a phone that briefly has an older calc.js still starts.
+export const parseMoney = v => calcNS.parseMoney(v);
 
 export function render() { app.renderFn && app.renderFn(); }
 
